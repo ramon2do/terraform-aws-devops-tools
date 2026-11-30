@@ -1,0 +1,50 @@
+jenkins:
+  systemMessage: "Jenkins configurado automáticamente por Jenkins Configuration as Code plugin"
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "#jbcrypt:$2a$12$R8WzOdJR.CDiMkP0tS8puOhy8oRnBzcZqFI46Ghcymw4tqDbkZa8O"
+          properties:
+            - timezone:
+                timeZoneName: "America/Caracas"
+  # clouds:
+  #   - docker:
+  #       dockerApi:
+  #         connectTimeout: 60
+  #         dockerHost:
+  #           uri: "unix:///var/run/docker.sock"
+  #         readTimeout: 60
+  #       name: "docker"
+appearance:
+  locale:
+    ignoreAcceptLanguage: true
+    systemLocale: "USE_BROWSER_LOCALE"
+tool:
+  maven:
+    installations:
+      - name: "maven3.10.2"
+        properties:
+          - installSource:
+              installers:
+                - maven:
+                    id: "3.10.2"
+unclassified:
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: "sonarqube"
+        serverUrl: "http://{{ public_ip | default('localhost') }}:9000"
+  #     credentialsId: "sonarqube-credentials"
+
+# jobs:
+#   - script: >
+#       multibranchPipelineJob('petclinic-rest') {
+#           branchSources {
+#               git {
+#                   id = 'petclinic-rest'
+#                   remote('https://github.com/devops-mitocode/spring-petclinic-rest.git')
+#               }
+#           }
+#       }

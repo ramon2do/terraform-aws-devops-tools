@@ -1,0 +1,22 @@
+.env
+*.pem
+*.key
+
+# Terraform local data and generated files
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfstate.d/
+tfplan
+*.tfplan
+*.plan
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+crash.log
+crash.*.log
+terraform.rc
+.terraformrc

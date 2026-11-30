@@ -1,0 +1,131 @@
+---
+- name: Install and configure Jenkins on Ubuntu
+  hosts: localhost
+  become: true
+  remote_user: ubuntu
+  vars:
+    jenkins_casc_config: "{{ lookup('file', '/home/ubuntu/ansible/jenkins/jcasc.yaml') | from_yaml }}"
+  tasks:
+    - name: Validate Jenkins admin bcrypt hash in JCasC
+      ansible.builtin.assert:
+        that:
+          - jenkins_casc_config['jenkins']['securityRealm']['local']['users'][0]['password'] is match('^#jbcrypt:\$2a\$(0[1-9]|1[0-8])\$[./A-Za-z0-9]{53}$')
+        fail_msg: 'The admin password in jcasc.yaml must be a Jenkins-compatible #jbcrypt:$2a$ bcrypt hash with cost 01-18.'
+
+    - name: Update apt and install openjdk-25-jdk
+      apt:
+        name: openjdk-25-jdk
+        update_cache: yes
+        state: present
+
+    - name: Download Jenkins key
+      get_url:
+        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+        dest: /usr/share/keyrings/jenkins-keyring.asc
+
+    # - name: Add Jenkins LTS repository
+    #   apt_repository:
+    #     repo: deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/
+    #     filename: jenkins
+    #     state: present
+
+    # - name: Add Jenkins weekly repository
+    #   apt_repository:
+    #     repo: "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian binary/"
+    #     filename: jenkins
+    #     state: present
+
+    - name: Add Jenkins LTS repository
+      ansible.builtin.deb822_repository:
+        name: jenkins
+        types:
+          - deb
+        uris:
+          - https://pkg.jenkins.io/debian-stable
+        suites:
+          - binary/
+        signed_by: /usr/share/keyrings/jenkins-keyring.asc
+        state: present
+
+    - name: Update apt and install Jenkins
+      apt:
+        name: jenkins
+        update_cache: yes
+        state: present
+
+    - name: Get the latest version of Jenkins plugin manager
+      uri:
+        url: https://api.github.com/repos/jenkinsci/plugin-installation-manager-tool/releases/latest
+        return_content: yes
+        headers:
+          Accept: "application/vnd.github.v3+json"
+      register: latest_release
+
+    - name: Download Jenkins plugin manager
+      get_url:
+        url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/{{ latest_release.json.tag_name }}/jenkins-plugin-manager-{{ latest_release.json.tag_name }}.jar"
+        dest: "/tmp/jenkins-plugin-manager-{{ latest_release.json.tag_name }}.jar"
+
+    - name: Install Jenkins plugins
+      command:
+        cmd: java -jar /tmp/jenkins-plugin-manager-{{ latest_release.json.tag_name }}.jar -f plugins.txt -d /var/lib/jenkins/plugins
+        chdir: /home/ubuntu/ansible/jenkins
+
+    - name: Create Jenkins systemd override directory
+      file:
+        path: /etc/systemd/system/jenkins.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Configure Jenkins systemd options
+      copy:
+        dest: /etc/systemd/system/jenkins.service.d/override.conf
+        content: |
+          [Service]
+          Environment="CASC_JENKINS_CONFIG=/var/lib/jenkins/casc_configs"
+          Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false -Dio.jenkins.plugins.mcp.server.Endpoint.requireOriginMatch=false -Dio.jenkins.plugins.mcp.server.Endpoint.requireOriginHeader=false"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Create Jenkins configuration directory
+      file:
+        path: /var/lib/jenkins/casc_configs
+        state: directory
+        owner: jenkins
+        group: jenkins
+        mode: '0755'
+
+    - name: Move Jenkins configuration file
+      copy:
+        src: /home/ubuntu/ansible/jenkins/jcasc.yaml
+        dest: /var/lib/jenkins/casc_configs/jenkins.yaml
+        owner: jenkins
+        group: jenkins
+        mode: '0600'
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+
+    - name: Install additional utilities (unzip, tree and jq)
+      apt:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - unzip
+        - tree
+        - jq
+
+    - name: Add jenkins user to docker group
+      user:
+        name: jenkins
+        groups: docker
+        append: yes
+
+    - name: Restart Jenkins
+      systemd:
+        state: restarted
+        name: jenkins

@@ -1,0 +1,9 @@
+---
+- name: Configure and Initialize Vault with Docker Compose
+  hosts: localhost
+  become: true
+  remote_user: ubuntu
+  tasks:
+    - name: Start Docker Compose for Vault
+      ansible.builtin.command:
+        cmd: docker compose -f docker-compose.vault.yaml up -d

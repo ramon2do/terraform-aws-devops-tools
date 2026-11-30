@@ -1,0 +1,10 @@
+---
+- name: Configure and Initialize NexusOSS with Docker Compose
+  hosts: localhost
+  become: true
+  remote_user: ubuntu
+  tasks:
+    - name: Start Docker Compose for NexusOSS
+      ansible.builtin.command:
+        cmd: docker compose -f docker-compose.nexus-oss.yml up -d
+        chdir: "./nexus-oss"

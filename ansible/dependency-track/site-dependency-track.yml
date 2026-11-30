@@ -1,0 +1,46 @@
+---
+- name: Configure and Initialize Dependency-Track with Docker Compose
+  hosts: localhost
+  # become: true
+  remote_user: ubuntu
+  vars:
+    dt_workdir: "/home/ubuntu/ansible/dependency-track"
+    dt_compose_file: "{{ dt_workdir }}/docker-compose.dependency-track.yaml"
+    dt_version: "5.2.2"
+    dependency_start_compose: true                   # Start compose after setup        
+    apiserver_host_port: 8090
+    frontend_host_port: 8081
+
+  tasks:
+
+    # - name: Add secret management variables (NVD API key)
+    #   ansible.builtin.blockinfile:
+    #     path: "{{ dt_compose_file }}"
+    #     marker: "      # {mark} ANSIBLE MANAGED BLOCK - NVD secret vars"
+    #     insertafter: 'DT_DATASOURCE_PASSWORD:\s+"dtrack"'
+    #     block: |
+    #       {{ '      ' }}DT_SECRET_MANAGEMENT_PROVIDER: "env"
+    #       {{ '      ' }}DT_SECRET_VULN_SOURCE_NVD_API_KEY: "${NVD_API_KEY}"
+  
+    - name: Expose apiserver port externally
+      ansible.builtin.replace:
+        path: "{{ dt_compose_file }}"
+        regexp: '- "127\.0\.0\.1:8080:8080"'
+        replace: '- "{{ apiserver_host_port }}:8080"'
+
+    - name: Expose frontend port externally
+      ansible.builtin.replace:
+        path: "{{ dt_compose_file }}"
+        regexp: '- "127\.0\.0\.1:8081:8080"'
+        replace: '- "{{ frontend_host_port }}:8080"'
+
+    - name: Set frontend API base URL to public IP
+      ansible.builtin.replace:
+        path: "{{ dt_compose_file }}"
+        regexp: 'API_BASE_URL: "http://localhost:8080"'
+        replace: 'API_BASE_URL: "http://{{ public_ip }}:{{ apiserver_host_port }}"'
+
+    - name: Start Dependency-Track stack with Docker Compose
+      ansible.builtin.command:
+        cmd: docker compose -f {{ dt_compose_file }} up -d
+      when: dependency_start_compose | bool

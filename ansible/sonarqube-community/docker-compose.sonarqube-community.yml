@@ -1,0 +1,17 @@
+services:
+
+  sonarqube:
+    image: sonarqube:26.10.0.133078-community
+    container_name: sonarqube
+    ports:
+      - "9000:9000"
+    volumes:
+      - ./plugins:/opt/sonarqube/extensions/plugins
+      - ./conf:/opt/sonarqube/conf
+      - ./web:/opt/sonarqube/web
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      nproc: 8192
+    restart: always

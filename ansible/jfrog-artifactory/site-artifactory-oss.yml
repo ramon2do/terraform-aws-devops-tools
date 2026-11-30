@@ -1,0 +1,53 @@
+---
+- name: Configure and Initialize ArtifactoryOSS with Docker Compose
+  hosts: localhost
+  remote_user: ubuntu
+  vars:
+    artifactory_version: "7.161.26"
+    jfrog_url: "https://releases.jfrog.io/artifactory/bintray-artifactory/org/artifactory/oss/docker/jfrog-artifactory-oss/{{ artifactory_version }}/jfrog-artifactory-oss-{{ artifactory_version }}-compose.tar.gz"
+    jfrog_workdir: "/home/ubuntu/ansible/jfrog-artifactory"
+    artifactory_install_dir: "{{ jfrog_workdir }}/artifactory-oss"
+    artifactory_db_password: "password"
+  tasks:
+    - name: Download Artifactory OSS compose archive
+      ansible.builtin.get_url:
+        url: "{{ jfrog_url }}"
+        dest: "{{ jfrog_workdir }}/jfrog-artifactory-oss-compose.tar.gz"
+        mode: "0644"
+
+    - name: Create install directory
+      ansible.builtin.file:
+        path: "{{ artifactory_install_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Extract archive stripping versioned top dir
+      ansible.builtin.unarchive:
+        src: "{{ jfrog_workdir }}/jfrog-artifactory-oss-compose.tar.gz"
+        dest: "{{ artifactory_install_dir }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+        creates: "{{ artifactory_install_dir }}/config.sh"
+
+    - name: Run config.sh with predefined answers
+      ansible.builtin.command: ./config.sh
+      args:
+        chdir: "{{ artifactory_install_dir }}"
+        stdin: "{{ ['', '', 'N', 'Y', artifactory_db_password, artifactory_db_password] | join('\n') }}\n"
+      become: true
+      no_log: true
+
+    - name: Disable jfconnect in system.yaml
+      ansible.builtin.blockinfile:
+        path: /root/.jfrog/artifactory/var/etc/system.yaml
+        block: |
+          jfconnect:
+            enabled: false
+      become: true
+
+    - name: Start Artifactory
+      ansible.builtin.command:
+        cmd: docker compose -p rt up -d
+      args:
+        chdir: "{{ artifactory_install_dir }}"

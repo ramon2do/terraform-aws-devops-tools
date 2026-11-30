@@ -1,0 +1,9 @@
+---
+- name: Configure and Initialize Observability with Docker Compose
+  hosts: localhost
+  become: true
+  remote_user: ubuntu
+  tasks:
+    - name: Start Docker Compose for Observability
+      ansible.builtin.command:
+        cmd: docker compose -f docker-compose.observability.yaml up -d

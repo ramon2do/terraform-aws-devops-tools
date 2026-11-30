@@ -1,0 +1,9 @@
+services:
+  vault:
+    image: hashicorp/vault:2.2.2
+    container_name: vault
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: mytoken
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200

@@ -1,0 +1,82 @@
+---
+- name: Configure and Initialize SonarQube with Docker Compose
+  hosts: localhost
+  become: true
+  remote_user: ubuntu
+  vars:
+    sonarqube_base_dir: /home/ubuntu/ansible/sonarqube-community
+    sonarqube_branch_plugin_version: 26.10.0
+  tasks:
+    - name: Create required directory structure
+      file:
+        path: "{{ sonarqube_base_dir }}/{{ item }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: '0755'
+      loop:
+        - plugins
+        - conf
+        - web
+
+    - name: Set SonarQube Elasticsearch host requirements
+      ansible.builtin.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        state: present
+        reload: yes
+      loop:
+        - { name: vm.max_map_count, value: '524288' }
+        - { name: fs.file-max, value: '131072' }
+
+    - name: Download SonarQube Community Branch Plugin JAR matching the server version
+      get_url:
+        url: "https://github.com/mc1arke/sonarqube-community-branch-plugin/releases/download/{{ sonarqube_branch_plugin_version }}/sonarqube-community-branch-plugin-{{ sonarqube_branch_plugin_version }}.jar"
+        dest: "{{ sonarqube_base_dir }}/plugins/sonarqube-community-branch-plugin-{{ sonarqube_branch_plugin_version }}.jar"
+
+    - name: Configure sonar.web.javaAdditionalOpts in sonar.properties
+      lineinfile:
+        path: "{{ sonarqube_base_dir }}/conf/sonar.properties"
+        regexp: '^sonar\.web\.javaAdditionalOpts=.*'
+        line: "sonar.web.javaAdditionalOpts=-javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-{{ sonarqube_branch_plugin_version }}.jar=web"
+
+    - name: Configure sonar.ce.javaAdditionalOpts in sonar.properties
+      lineinfile:
+        path: "{{ sonarqube_base_dir }}/conf/sonar.properties"
+        regexp: '^sonar\.ce\.javaAdditionalOpts=.*'
+        line: "sonar.ce.javaAdditionalOpts=-javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-{{ sonarqube_branch_plugin_version }}.jar=ce"
+
+    - name: Download SonarQube Community Branch Plugin WebApp ZIP
+      get_url:
+        url: "https://github.com/mc1arke/sonarqube-community-branch-plugin/releases/download/{{ sonarqube_branch_plugin_version }}/sonarqube-webapp.zip"
+        dest: "{{ sonarqube_base_dir }}/web/sonarqube-webapp.zip"
+
+    - name: Extract WebApp ZIP to web directory
+      unarchive:
+        src: "{{ sonarqube_base_dir }}/web/sonarqube-webapp.zip"
+        dest: "{{ sonarqube_base_dir }}/web/"
+        remote_src: yes
+
+    - name: Remove WebApp ZIP file after extraction
+      file:
+        path: "{{ sonarqube_base_dir }}/web/sonarqube-webapp.zip"
+        state: absent  
+
+    - name: Start Docker Compose for SonarQube
+      ansible.builtin.command:
+        cmd: docker compose -f docker-compose.sonarqube-community.yml up -d
+        chdir: "{{ sonarqube_base_dir }}"
+
+    - name: Wait for SonarQube to become ready
+      ansible.builtin.uri:
+        url: http://localhost:9000/api/system/status
+        return_content: yes
+        status_code:
+          - 200
+          - 503
+      register: sonarqube_status
+      until:
+        - sonarqube_status.status == 200
+        - sonarqube_status.json.status == "UP"
+      retries: 60
+      delay: 5

@@ -1,0 +1,8 @@
+services:
+
+  nexus3:
+    image: sonatype/nexus3:3.98.3
+    container_name: nexus3
+    ports:
+      - "8083:8081"
+    restart: always
