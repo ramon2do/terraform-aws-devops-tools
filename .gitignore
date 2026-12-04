@@ -20,3 +20,4 @@ crash.log
 crash.*.log
 terraform.rc
 .terraformrc
+.cache/
